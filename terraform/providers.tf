@@ -43,5 +43,8 @@ provider "aws" {
     ec2    = var.use_localstack ? local.localstack_endpoint : null
     sts    = var.use_localstack ? local.localstack_endpoint : null
     logs   = var.use_localstack ? local.localstack_endpoint : null
+    kms    = var.use_localstack ? local.localstack_endpoint : null
   }
 }
+
+data "aws_caller_identity" "current" {}

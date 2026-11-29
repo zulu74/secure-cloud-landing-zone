@@ -104,8 +104,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
     id     = "expire-noncurrent-versions"
     status = "Enabled"
 
-    filter {}
-
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
     }
@@ -122,8 +120,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
   rule {
     id     = "expire-old-logs"
     status = "Enabled"
-
-    filter {}
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7

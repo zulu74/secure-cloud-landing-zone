@@ -101,7 +101,7 @@ jobs:
             docker build -t security-pipeline-app:ci .
           else
             echo "No Dockerfile present yet — building a placeholder so the scan job stays wired up."
-            echo -e "FROM alpine:3.20\nCMD [\"true\"]" > /tmp/Dockerfile.placeholder
+            printf 'FROM alpine:3.22\nRUN apk upgrade --no-cache\nCMD ["true"]\n' > /tmp/Dockerfile.placeholder
             docker build -t security-pipeline-app:ci -f /tmp/Dockerfile.placeholder /tmp
           fi
 

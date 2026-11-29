@@ -1,23 +1,36 @@
 # .checkov.yaml
-# Checkov findings explicitly accepted for this project, with the
-# reason recorded here rather than left as a silent --skip-check flag
-# in CI with no explanation. A real governance process writes down why
-# a risk is accepted, who accepted it, and under what conditions it
-# would need revisiting — this is the smallest version of that.
+# Checkov findings explicitly accepted for this project, with the reason
+# recorded here rather than left as a silent --skip-check flag in CI. A
+# real governance process writes down why a risk is accepted and under
+# what conditions it would need revisiting; this is the smallest version
+# of that.
+#
+# IMPORTANT: skip-check must be a plain list of check IDs. An earlier
+# version of this file used `- id: CKV_...` entries, which Checkov does
+# not apply, so the skips silently did nothing. Keep the reasons in
+# comments, not in a nested structure.
+#
+# Two further acceptances are scoped to a single resource instead of the
+# whole project, as `#checkov:skip=` comments next to the resource:
+#   - aws_s3_bucket.logs     CKV_AWS_145  (access-log buckets must use SSE-S3)
+#   - data.aws_iam_policy_document.logs_key  CKV_AWS_109/111/356  (key policies need kms:* on root)
+
+framework:
+  - terraform
+quiet: true
+compact: true
+download-external-modules: false
 
 skip-check:
-  - id: CKV_AWS_144
-    # "Ensure that S3 bucket has cross-region replication enabled"
-    # Accepted: this is a single-region dev/demo landing zone running
-    # against LocalStack. Cross-region replication has no second
-    # region to replicate into here, and would be pure cost/complexity
-    # with no benefit at this stage. Revisit if this ever becomes a
-    # real production deployment with a DR requirement.
+  # "Ensure that S3 bucket has cross-region replication enabled"
+  # Accepted: single-region dev/demo landing zone running against
+  # LocalStack, so there is no second region to replicate into. Revisit
+  # if this ever becomes a real production deployment with a DR requirement.
+  - CKV_AWS_144
 
-  - id: CKV2_AWS_62
-    # "Ensure S3 buckets should have event notifications enabled"
-    # Accepted: no downstream consumer (SNS/SQS/Lambda) exists yet to
-    # receive these events. Wiring up notifications with nothing
-    # listening on the other end is noise, not security. Revisit once
-    # scripts/posture_check.py (or an equivalent) is adapted to consume
-    # bucket event notifications instead of polling.
+  # "Ensure S3 buckets should have event notifications enabled"
+  # Accepted: no downstream consumer (SNS/SQS/Lambda) exists yet to
+  # receive these events, so wiring them up would be noise, not security.
+  # Revisit once posture_check.py (or an equivalent) consumes bucket
+  # events instead of polling.
+  - CKV2_AWS_62

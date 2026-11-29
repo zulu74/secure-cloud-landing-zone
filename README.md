@@ -36,7 +36,8 @@ a rehearsed plan for when prevention fails anyway.
 |---|---|---|
 | **Provision** | VPC, locked-down default security group, least-privilege IAM role, encrypted + access-blocked S3 bucket with logging | `terraform/` |
 | **Shift-left gates** | Fail the PR on IaC misconfig, leaked secrets, or vulnerable container images | `.github/workflows/security-pipeline.yml` |
-| **Detect drift** | After deploy, independently re-check the live environment against a CIS-style baseline (public buckets, wildcard IAM, open security groups) | `scripts/posture_check.py` |
+| **Detect drift** | After deploy, independently re-check the live environment against a CIS-style baseline: public or unencrypted buckets, admin-equivalent IAM (customer-managed *and* inline policies, plus the `AdministratorAccess` managed policy), service-wide IAM wildcards, and security groups open to the internet over IPv4 or IPv6. A check that cannot run counts as a failure, not a pass. | `scripts/posture_check.py` |
+| **Verify the verifier** | 28 unit tests (moto, no AWS needed) build each misconfiguration and assert it is caught, with a control that must not be flagged | `tests/` |
 | **Respond** | A runbook a person under pressure can actually follow for a leaked-credential incident | `docs/incident-response-runbook.md` |
 
 ## Running it locally
@@ -66,10 +67,44 @@ a rehearsed plan for when prevention fails anyway.
    Try manually loosening the S3 public access block or widening a
    security group to see it catch the drift.
 
-4. **See the gates fail on purpose:** comment out the
+4. **Run the unit tests** (no LocalStack or AWS needed):
+   ```bash
+   pip install -r requirements-dev.txt
+   python -m pytest tests -q
+   ```
+
+5. **See the gates fail on purpose:** comment out the
    `aws_s3_bucket_public_access_block` resource in `terraform/s3.tf`
    and open a PR — `checkov`/`tfsec` should block the merge before it
    ever reaches LocalStack.
+
+## Making the gates binding
+
+The pipeline can only *report* a failure; it is GitHub that blocks the merge.
+In **Settings → Branches → branch protection rule for `main`**, enable
+"Require status checks to pass before merging" and select the `iac-scan`,
+`secret-scan`, `container-scan`, `unit-tests` and `posture-check` jobs.
+Without that rule these are advisory, not hard gates.
+
+## Design decisions worth noting
+
+- **"Could not check" is a failure, not a pass.** If the posture check's
+  credentials are revoked or an API call is denied, it reports the check as
+  unknown and `--fail-on-critical` fails. Reporting "no findings" because it
+  could not look would be the most dangerous possible bug in a security tool.
+- **One deliberate encryption exception.** The access-log bucket uses SSE-S3
+  while everything else uses KMS. S3 server access logging cannot deliver into a
+  bucket whose default encryption is SSE-KMS
+  ([AWS docs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshooting-server-access-logging.html)),
+  so the KMS-by-default check is skipped for that one bucket, in a comment next
+  to the resource, rather than project-wide. The bucket also carries the bucket
+  policy that lets the logging service write to it; without it, Terraform applies
+  cleanly and no logs ever arrive.
+- **Accepted risks are written down.** `.checkov.yaml` lists every project-wide
+  skip with its reason, and the two resource-scoped skips are named in its
+  header. The file must be a plain list of IDs; a nested `- id:` form is
+  silently ignored by Checkov.
+- **Checkov runs from a pinned PyPI release**, not from a `@master` action ref.
 
 ## Why each tool, not just "a" tool
 
@@ -82,7 +117,9 @@ a rehearsed plan for when prevention fails anyway.
   "removed" is still exposed.
 - **trivy** — scans container images for known CVEs with a hard fail
   on CRITICAL/HIGH, the same gate most real CI/CD security policies
-  enforce.
+  enforce. Until this project ships a Dockerfile it scans a placeholder
+  Alpine image, so the job stays wired up and ready rather than scanning
+  anything of ours.
 - **LocalStack** — makes the "deploy and verify" half of the pipeline
   runnable in CI and on a laptop with no AWS credentials, no cost, and
   no risk of a demo project leaving real infrastructure running.
@@ -94,9 +131,11 @@ a rehearsed plan for when prevention fails anyway.
 > enforcing IaC scanning (tfsec, checkov), secret scanning (gitleaks)
 > and container CVE scanning (trivy) as hard merge gates; added a
 > Python posture-check tool that re-validates the deployed environment
-> against CIS-style controls after every deploy, and a documented
-> incident-response runbook for credential-leak scenarios. Entire
-> stack runs against LocalStack for zero-cost, fully reproducible CI.
+> against CIS-style controls after every deploy (covering inline IAM
+> policies, AdministratorAccess attachments and IPv6 exposure, and failing
+> closed when a check cannot run), backed by 28 moto-based unit tests, and
+> a documented incident-response runbook for credential-leak scenarios.
+> Entire stack runs against LocalStack for zero-cost, fully reproducible CI.
 
 ## Next steps (good follow-up commits)
 

@@ -10,7 +10,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 5.0"
+      version = "~> 5.80.0"
     }
   }
 }
@@ -43,5 +43,8 @@ provider "aws" {
     ec2    = var.use_localstack ? local.localstack_endpoint : null
     sts    = var.use_localstack ? local.localstack_endpoint : null
     logs   = var.use_localstack ? local.localstack_endpoint : null
+    kms    = var.use_localstack ? local.localstack_endpoint : null
   }
 }
+
+data "aws_caller_identity" "current" {}

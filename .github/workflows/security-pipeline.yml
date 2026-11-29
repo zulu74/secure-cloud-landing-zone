@@ -24,6 +24,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.8.0"
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive -diff terraform
+
+      - name: Terraform validate
+        working-directory: terraform
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
       - name: Run tfsec
         uses: aquasecurity/tfsec-sarif-action@v0.1.4
         with:
@@ -37,16 +50,23 @@ jobs:
           sarif_file: tfsec-results.sarif
           category: tfsec
 
-      - name: Run Checkov
-        id: checkov
-        uses: bridgecrewio/checkov-action@master
+      # Checkov is installed from PyPI at a pinned version instead of using the
+      # bridgecrewio/checkov-action@master action: a branch ref is mutable, so a
+      # compromised or broken commit there would run in this pipeline unreviewed
+      # (the same class of risk the Trivy pin below exists to avoid).
+      - uses: actions/setup-python@v5
         with:
-          directory: terraform
-          config_file: .checkov.yaml
-          framework: terraform
-          output_format: cli,sarif
-          output_file_path: console,checkov-results.sarif
-          soft_fail: false # fail the build on any HIGH/CRITICAL finding
+          python-version: "3.12"
+
+      - name: Install Checkov (pinned)
+        run: pip install checkov==3.3.30
+
+      - name: Run Checkov
+        # Exits non-zero on ANY failed check that is not skipped in .checkov.yaml
+        # (or by a #checkov:skip comment next to the resource).
+        run: >
+          checkov --config-file .checkov.yaml -d terraform
+          -o cli -o sarif --output-file-path console,checkov-results.sarif
 
       - name: Upload Checkov SARIF
         if: always()
@@ -81,7 +101,7 @@ jobs:
             docker build -t security-pipeline-app:ci .
           else
             echo "No Dockerfile present yet — building a placeholder so the scan job stays wired up."
-            echo -e "FROM alpine:3.20\nCMD [\"true\"]" > /tmp/Dockerfile.placeholder
+            printf 'FROM alpine:3.22\nRUN apk upgrade --no-cache\nCMD ["true"]\n' > /tmp/Dockerfile.placeholder
             docker build -t security-pipeline-app:ci -f /tmp/Dockerfile.placeholder /tmp
           fi
 
@@ -106,17 +126,33 @@ jobs:
           sarif_file: trivy-results.sarif
           category: trivy
 
+  unit-tests:
+    name: Posture-check unit tests (moto, no AWS needed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest tests -q
+
   posture-check:
     name: Cloud security posture check (LocalStack)
     runs-on: ubuntu-latest
-    needs: [iac-scan]
+    needs: [iac-scan, unit-tests]
     services:
       localstack:
         image: localstack/localstack:3
         ports:
           - 4566:4566
         env:
-          SERVICES: s3,iam,sts,lambda,logs,ec2
+          SERVICES: s3,iam,sts,lambda,logs,ec2,kms
     steps:
       - uses: actions/checkout@v4
 

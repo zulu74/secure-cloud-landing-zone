@@ -45,9 +45,67 @@ resource "aws_default_security_group" "locked_down" {
 # it doesn't prevent anything, it gives you the evidence to investigate
 # when something does happen.
 
+# The log group is encrypted with a customer-managed key (CKV_AWS_158) and keeps
+# logs for a year (CKV_AWS_338) so an investigation that starts months after an
+# incident still has the evidence.
+data "aws_iam_policy_document" "logs_key" {
+  # A KMS key policy must contain the account-root statement ("kms:*" on "*"),
+  # otherwise IAM can no longer manage the key at all, and in a key policy
+  # Resource "*" means "this key". The wildcard-policy checks are accepted for
+  # this one document only.
+  #checkov:skip=CKV_AWS_109:Key policies require the account-root kms:* statement
+  #checkov:skip=CKV_AWS_111:Key policies require the account-root kms:* statement
+  #checkov:skip=CKV_AWS_356:Resource "*" in a key policy means this key
+
+  statement {
+    sid       = "AccountAdministration"
+    actions   = ["kms:*"]
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid       = "CloudWatchLogsMayUseKeyForThisProjectOnly"
+    actions   = ["kms:Encrypt*", "kms:Decrypt*", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:Describe*"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["logs.${var.aws_region}.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "kms:EncryptionContext:aws:logs:arn"
+      values   = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/${var.project_name}/*"]
+    }
+  }
+}
+
+resource "aws_kms_key" "logs" {
+  description             = "${var.project_name} log encryption key"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+  policy                  = data.aws_iam_policy_document.logs_key.json
+
+  tags = {
+    Name = "${var.project_name}-logs-key"
+  }
+}
+
+resource "aws_kms_alias" "logs" {
+  name          = "alias/${var.project_name}-logs"
+  target_key_id = aws_kms_key.logs.key_id
+}
+
 resource "aws_cloudwatch_log_group" "vpc_flow_logs" {
   name              = "/${var.project_name}/vpc-flow-logs"
-  retention_in_days = 90
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.logs.arn
 
   tags = {
     Name = "${var.project_name}-vpc-flow-logs"
@@ -90,11 +148,11 @@ resource "aws_iam_role_policy" "flow_logs_publish" {
 }
 
 resource "aws_flow_log" "vpc" {
-  vpc_id                   = aws_vpc.main.id
-  traffic_type              = "ALL"
-  log_destination_type     = "cloud-watch-logs"
-  log_destination           = aws_cloudwatch_log_group.vpc_flow_logs.arn
-  iam_role_arn             = aws_iam_role.flow_logs.arn
+  vpc_id               = aws_vpc.main.id
+  traffic_type         = "ALL"
+  log_destination_type = "cloud-watch-logs"
+  log_destination      = aws_cloudwatch_log_group.vpc_flow_logs.arn
+  iam_role_arn         = aws_iam_role.flow_logs.arn
 
   tags = {
     Name = "${var.project_name}-vpc-flow-log"

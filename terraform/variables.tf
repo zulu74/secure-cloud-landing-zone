@@ -25,7 +25,7 @@ variable "vpc_cidr" {
 }
 
 variable "allowed_log_bucket_force_destroy" {
-  description = "Allow Terraform to destroy the log bucket even if it has objects in it. Keep false outside of local/dev testing."
+  description = "Allow Terraform to destroy the log bucket even if it has objects in it. Keep false outside of local/dev testing; CI sets it to true for LocalStack only."
   type        = bool
-  default     = true
+  default     = false
 }

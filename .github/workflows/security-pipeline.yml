@@ -14,13 +14,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  security-events: write # required for uploading SARIF to GitHub code scanning
+  contents: read # least privilege by default; jobs that upload SARIF add security-events: write
 
 jobs:
   iac-scan:
     name: IaC security scan (tfsec + checkov)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # uploads tfsec and Checkov SARIF
     steps:
       - uses: actions/checkout@v4
 
@@ -92,6 +94,9 @@ jobs:
   container-scan:
     name: Container image scan (trivy)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # uploads Trivy SARIF
     steps:
       - uses: actions/checkout@v4
 
@@ -169,6 +174,8 @@ jobs:
 
       - name: Terraform init & apply against LocalStack
         working-directory: terraform
+        env:
+          TF_VAR_allowed_log_bucket_force_destroy: "true" # LocalStack is throwaway
         run: |
           terraform init -input=false
           terraform apply -auto-approve -input=false

@@ -15,6 +15,7 @@ Checks
     IAM-001 CRITICAL  Allow Action:* on Resource:* (customer-managed OR inline
                       policy on a role, user or group)
     IAM-002 CRITICAL  the AWS-managed AdministratorAccess policy is attached
+    IAM-004 CRITICAL  Allow with NotAction on a wildcard resource (everything except a few actions)
     IAM-003 HIGH      Allow service-wide wildcard (e.g. iam:*, s3:*) on Resource:*
     SG-001  HIGH      security group allows ingress from 0.0.0.0/0 or ::/0
 
@@ -181,6 +182,20 @@ def check_public_s3_buckets() -> list[Finding]:
     return findings
 
 
+def _is_broad_resource(resource: str) -> bool:
+    """True for "*" and for ARNs whose resource part is only wildcards.
+
+    "arn:aws:s3:::*" covers every bucket and object, so it is as broad as "*"
+    for that service. An account-scoped ARN or a named resource is not flagged.
+    """
+    if resource == "*":
+        return True
+    parts = resource.split(":")
+    return resource.startswith("arn:") and len(parts) >= 6 and all(
+        part in ("", "*") for part in parts[3:]
+    )
+
+
 def _policy_findings(doc: dict, resource: str) -> list[Finding]:
     """Flag over-broad Allow statements in one policy document."""
     findings: list[Finding] = []
@@ -193,10 +208,23 @@ def _policy_findings(doc: dict, resource: str) -> list[Finding]:
             continue
         actions = _as_list(stmt.get("Action"))
         resources = _as_list(stmt.get("Resource"))
-        if "*" not in resources:
+        if not any(_is_broad_resource(r) for r in resources):
             continue
 
-        if "*" in actions:
+        if "NotAction" in stmt:
+            # Allow + NotAction means "everything except these": effectively
+            # admin minus a few actions, and easy to miss in review.
+            findings.append(
+                Finding(
+                    "IAM-004",
+                    Severity.CRITICAL,
+                    resource,
+                    "Policy uses Allow with NotAction on a wildcard resource "
+                    "(grants every action except the ones listed).",
+                    "Replace NotAction with an explicit Action list and scope the resource.",
+                )
+            )
+        elif "*" in actions:
             findings.append(
                 Finding(
                     "IAM-001",

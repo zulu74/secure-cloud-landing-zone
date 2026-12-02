@@ -134,6 +134,34 @@ def test_service_wildcard_on_a_specific_resource_is_fine(aws):
     assert pc.check_iam_wildcard_policies() == []
 
 
+def test_service_wide_action_on_arn_wildcard_is_high(aws):
+    """arn:aws:s3:::* is every bucket, so it counts as a wildcard resource."""
+    iam = boto3.client("iam")
+    iam.create_policy(PolicyName="all-buckets", PolicyDocument=doc(allow("s3:*", "arn:aws:s3:::*")))
+    assert ids(pc.check_iam_wildcard_policies()) == ["IAM-003"]
+
+
+def test_allow_notaction_on_all_resources_is_critical(aws):
+    iam = boto3.client("iam")
+    iam.create_policy(PolicyName="everything-but", PolicyDocument=doc(
+        {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"}))
+    assert ids(pc.check_iam_wildcard_policies()) == ["IAM-004"]
+
+
+def test_allow_notaction_on_a_specific_resource_is_not_flagged(aws):
+    iam = boto3.client("iam")
+    iam.create_policy(PolicyName="scoped", PolicyDocument=doc(
+        {"Effect": "Allow", "NotAction": "iam:*", "Resource": "arn:aws:s3:::b/*"}))
+    assert pc.check_iam_wildcard_policies() == []
+
+
+def test_deny_notaction_is_not_flagged(aws):
+    iam = boto3.client("iam")
+    iam.create_policy(PolicyName="deny", PolicyDocument=doc(
+        {"Effect": "Deny", "NotAction": "iam:*", "Resource": "*"}))
+    assert pc.check_iam_wildcard_policies() == []
+
+
 def test_deny_star_star_is_not_flagged(aws):
     """The incident-response deny-all policy must never trip the check."""
     iam = boto3.client("iam")

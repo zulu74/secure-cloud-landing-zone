@@ -144,3 +144,23 @@ Without that rule these are advisory, not hard gates.
 - Wire `posture_check.py` findings to auto-file GitHub Issues.
 - Add a `terraform plan` drift-detection job on a schedule (not just
   on PR) to catch manual console changes between deploys.
+
+## How this was built
+
+This repo was built with an AI assistant (Claude) as a pair-programmer, and I used it the way I would use a junior engineer who works fast and can be confidently wrong: it drafts, and I verify.
+
+**How I worked**
+- I set the goals (merge-blocking security gates, a posture check that fails builds) and chose what to accept.
+- The AI drafted the posture-check logic, the tests and the pipeline changes. Commits it wrote carry a `Co-Authored-By` trailer, so the history shows which work was AI-assisted.
+- I ran everything on my own machine (WSL, Terraform, LocalStack) before it reached CI, and I configured the branch protection ruleset on `main` myself.
+
+**How I verified it**
+- CI is the independent check: five required jobs must pass before a merge (IaC scan, secret scan, container scan, unit tests, and the posture check against LocalStack).
+- The posture check has its own tests (moto, no AWS account needed), including cases where a naive check would miss a problem, such as inline admin policies and `NotAction`.
+
+**Where the AI was wrong, and what caught it**
+- A first fix for the container-scan failure would not have worked: the base image was end-of-life, so patching packages was not enough. The CI log showed it, and the fix was a supported base image.
+- A first guess for a LocalStack timeout on the S3 lifecycle resource was wrong. I tested it, it still failed, and the real cause was a provider version change. Pinning the provider fixed it, confirmed on my machine and in CI.
+- An outside code review found a risky default (`force_destroy = true`), over-broad workflow permissions, IAM check gaps, and unpinned actions. I fixed all of them in follow-up pull requests, and the Actions are now pinned to commit SHAs.
+
+**What I take from this:** AI speeds up drafting, but the security value comes from tests, required checks, least privilege and review, and from not trusting a fix until it passes somewhere I can see it.

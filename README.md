@@ -1,5 +1,9 @@
 # Secure Cloud Landing Zone with CI/CD Security Guardrails
 
+[![Security Pipeline](https://github.com/zulu74/secure-cloud-landing-zone/actions/workflows/security-pipeline.yml/badge.svg)](https://github.com/zulu74/secure-cloud-landing-zone/actions/workflows/security-pipeline.yml)
+![Terraform](https://img.shields.io/badge/IaC-Terraform-5C4EE5)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-lightgrey)](LICENSE)
+
 A small, deliberately end-to-end DevSecOps project: it provisions a
 minimal AWS "landing zone" with Terraform, gates every change through
 automated security scanning before it can merge, continuously checks
@@ -124,7 +128,7 @@ Without that rule these are advisory, not hard gates.
   runnable in CI and on a laptop with no AWS credentials, no cost, and
   no risk of a demo project leaving real infrastructure running.
 
-## CV-ready summary
+## Summary
 
 > Built a Terraform-provisioned AWS landing zone (VPC, least-privilege
 > IAM, encrypted/access-blocked S3) with a GitHub Actions pipeline
@@ -137,7 +141,7 @@ Without that rule these are advisory, not hard gates.
 > a documented incident-response runbook for credential-leak scenarios.
 > Entire stack runs against LocalStack for zero-cost, fully reproducible CI.
 
-## Next steps (good follow-up commits)
+## Roadmap
 
 - Add a Lambda function as the actual workload the `app_role` assumes,
   so the IAM policy has something real to protect.
@@ -164,3 +168,15 @@ This repo was built with an AI assistant (Claude) as a pair-programmer, and I us
 - An outside code review found a risky default (`force_destroy = true`), over-broad workflow permissions, IAM check gaps, and unpinned actions. I fixed all of them in follow-up pull requests, and the Actions are now pinned to commit SHAs.
 
 **What I take from this:** AI speeds up drafting, but the security value comes from tests, required checks, least privilege and review, and from not trusting a fix until it passes somewhere I can see it.
+
+## Related projects
+
+| Repository | Focus |
+|---|---|
+| [secure-ingest-vault](https://github.com/zulu74/secure-ingest-vault) | Post-quantum hybrid encryption, sessions and WebAuthn passkeys |
+| [secure-cloud-landing-zone](https://github.com/zulu74/secure-cloud-landing-zone) | Terraform landing zone with merge-blocking security gates |
+| [breach-replay-aws](https://github.com/zulu74/breach-replay-aws) | Replaying documented cloud breaches to test detection and containment |
+| [sentinelit-nextgen-security](https://github.com/zulu74/sentinelit-nextgen-security) | Risk-based vulnerability triage (KEV + EPSS + CVSS) |
+| [nexus-workspace](https://github.com/zulu74/nexus-workspace) | Microservice workspace with tests and CI |
+
+Built by [James Zulu](https://github.com/zulu74).
